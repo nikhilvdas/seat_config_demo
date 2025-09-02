@@ -1,0 +1,1648 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Interactive Seating Chart Designer</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #f0f0f0;
+      overflow: hidden;
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #1a1a1a;
+      color: white;
+      padding: 8px 15px;
+      height: 40px;
+    }
+
+    .logo {
+      font-weight: bold;
+      font-size: 18px;
+    }
+
+    .logo span {
+      color: #007bff;
+    }
+
+    .toolbar-top {
+      display: flex;
+      gap: 10px;
+    }
+
+    .btn {
+      background: #4a4a4a;
+      color: white;
+      border: none;
+      padding: 6px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 12px;
+    }
+
+    .btn:hover {
+      background: #5a5a5a;
+    }
+
+    .btn:disabled {
+      background: #333;
+      color: #999;
+      cursor: not-allowed;
+    }
+
+    .container {
+      display: flex;
+      height: calc(100vh - 80px);
+    }
+
+    .left-panel {
+      width: 60px;
+      background: #f0f0f0;
+      border-right: 1px solid #ccc;
+      padding: 10px 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .tool {
+      width: 40px;
+      height: 40px;
+      background: #e0e0e0;
+      border: none;
+      border-radius: 4px;
+      font-size: 18px;
+      cursor: pointer;
+    }
+
+    .tool.active {
+      background: #007bff;
+      color: white;
+    }
+
+    .canvas-container {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      background: #fff;
+    }
+
+    #canvas {
+      background: #f9f9f9;
+      display: block;
+      cursor: crosshair;
+    }
+
+    .right-panel {
+      width: 280px;
+      background: #f9f9f9;
+      border-left: 1px solid #ddd;
+      padding: 15px;
+      overflow-y: auto;
+    }
+
+    .section-title {
+      font-weight: bold;
+      margin: 15px 0 8px;
+    }
+
+    input,
+    select {
+      width: 100%;
+      padding: 6px;
+      margin: 4px 0;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+    }
+
+    .info-bar {
+      display: flex;
+      justify-content: space-between;
+      padding: 6px 15px;
+      background: #e8e8e8;
+      font-size: 12px;
+      color: #555;
+    }
+
+    .grid-toggle {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .grid-toggle input {
+      width: auto;
+    }
+
+    #selectionProps {
+      display: none;
+    }
+
+    #selectionProps.visible {
+      display: block;
+    }
+
+    .transform-handle {
+      position: absolute;
+      width: 8px;
+      height: 8px;
+      background: #007bff;
+      border: 1px solid white;
+      border-radius: 50%;
+      cursor: move;
+    }
+
+    .rotate-handle {
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      background: #28a745;
+      border: 1px solid white;
+      border-radius: 50%;
+      cursor: grab;
+    }
+
+    .selection-rectangle {
+      position: absolute;
+      border: 2px dashed #007bff;
+      background-color: rgba(0, 123, 255, 0.1);
+    }
+  </style>
+</head>
+
+<body>
+  <!-- Header -->
+  <div class="header">
+    <div class="logo">SEAT <span>CONFIG</span></div>
+    <div class="toolbar-top">
+      <button id="undoBtn" class="btn" disabled>↶ Undo</button>
+      <button id="redoBtn" class="btn" disabled>↷ Redo</button>
+      <button id="previewBtn" class="btn">Preview</button>
+      <button id="saveBtn" class="btn">Save</button>
+    </div>
+  </div>
+
+  <div class="container">
+    <!-- Left Panel (Tools) -->
+    <div class="left-panel">
+      <button class="tool active" data-tool="select" title="Select Tool">↖</button>
+      <button class="tool" data-tool="section" title="Section Tool">📐</button>
+      <button class="tool" data-tool="row" title="Row Tool">〰️</button>
+      <button class="tool" data-tool="hand" title="Hand Tool">✥</button>
+      <button class="tool" data-tool="text" title="Text Tool">T</button>
+
+      <div style="margin-top: 20px; font-size: 12px;">Zoom</div>
+      <button id="zoomIn" class="tool" title="Zoom In">+</button>
+      <button id="zoomOut" class="tool" title="Zoom Out">−</button>
+      <button id="zoomFit" class="tool" title="Fit to Screen">⊡</button>
+    </div>
+
+    <!-- Canvas -->
+    <div class="canvas-container">
+      <canvas id="canvas"></canvas>
+      <div id="selectionRect" class="selection-rectangle" style="display: none;"></div>
+    </div>
+
+    <!-- Right Panel -->
+    <div class="right-panel">
+      <h3>Properties</h3>
+
+      <div class="section-title">Background</div>
+      <input type="file" id="bgUpload" accept=".png,.jpg,.jpeg,.svg" />
+      <div class="grid-toggle">
+        <input type="checkbox" id="gridToggle" checked />
+        <label for="gridToggle">Show Grid</label>
+      </div>
+      <label>Grid Size (px):</label>
+      <input type="number" id="gridSize" value="20" min="5" max="100" />
+
+      <div id="selectionProps">
+        <div class="section-title">Selected Objects</div>
+        <label>Name:</label>
+        <input type="text" id="objName" />
+
+        <label>Opacity:</label>
+        <input type="range" id="objOpacity" min="0" max="100" value="100" />
+
+        <label>Category:</label>
+        <select id="objCategory">
+          <option value="general">General Admission</option>
+          <option value="vip">VIP</option>
+          <option value="premium">Premium</option>
+        </select>
+
+        <div id="rowProps" style="display: none;">
+          <label>Seat Count:</label>
+          <input type="number" id="rowSeatCount" min="1" max="100" value="10" />
+          <label>Seat Spacing:</label>
+          <input type="number" id="rowSpacing" min="5" max="100" value="20" />
+          <label>Name Pattern:</label>
+          <input type="text" id="rowNamePattern" value="A-{n}" />
+        </div>
+
+        <button id="deleteBtn" class="btn" style="margin-top: 10px;">Delete Objects</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Info Bar -->
+  <div class="info-bar">
+    <span><strong>Tip:</strong> Use Shift for multi-select | Drag to select multiple objects | Esc to cancel
+      drawing</span>
+    <span id="zoomDisplay">Zoom: 100%</span>
+    <span id="coords">X: 0, Y: 0</span>
+  </div>
+
+  <script>
+    // Canvas Setup
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const selectionRect = document.getElementById('selectionRect');
+    let scale = 1;
+    let offsetX = 0, offsetY = 0;
+    let isDragging = false;
+    let isSelecting = false;
+    let dragStartX, dragStartY;
+    let currentTool = 'select';
+    let history = [], historyIndex = -1;
+    const STATE = { sections: [], rows: [], texts: [] };
+    let tempObject = null;
+    let selectedObjects = [];
+    let isSpacePressed = false;
+    let isShiftPressed = false;
+    let bgImage = null;
+    let isTransforming = false;
+    let transformType = '';
+    let initialObjectStates = null;
+    let selectionStartX, selectionStartY;
+    let isDrawing = false;
+    let lastMouseX, lastMouseY;
+    let showReferenceLine = false;
+
+    // Resize canvas to fit container
+    function resizeCanvas() {
+      const container = canvas.parentElement;
+      canvas.width = container.clientWidth;
+      canvas.height = container.clientHeight;
+      redraw();
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas(); // Initial call
+
+    // Tool Selection
+    document.querySelectorAll('.tool').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tool').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentTool = btn.dataset.tool || currentTool;
+
+        // Update cursor
+        if (currentTool === 'hand') {
+          canvas.style.cursor = 'grab';
+        } else if (currentTool === 'select') {
+          canvas.style.cursor = 'default';
+        } else {
+          canvas.style.cursor = 'crosshair';
+        }
+
+        // Show/hide row properties
+        const rowProps = document.getElementById('rowProps');
+        const hasRowSelected = selectedObjects.some(obj => obj.type === 'row');
+        rowProps.style.display = hasRowSelected ? 'block' : 'none';
+
+        redraw();
+      });
+    });
+
+    // ---------------------------
+    // OBJECTS & CLASSES
+    // ---------------------------
+
+    class Section {
+      constructor(points = [], name = 'Section') {
+        this.type = 'section';
+        this.points = points;
+        this.name = name;
+        this.opacity = 1.0;
+        this.category = 'general';
+        this.color = '#007bff';
+        this.id = Date.now() + Math.random().toString(36).substr(2, 9);
+        this.rotation = 0;
+        this.isLocked = false;
+      }
+
+      draw(ctx, scale) {
+        if (this.points.length < 2) return;
+        ctx.save();
+        ctx.globalAlpha = this.opacity;
+
+        // Apply rotation
+        const center = this.getCenter();
+        ctx.translate(center.x, center.y);
+        ctx.rotate(this.rotation * Math.PI / 180);
+        ctx.translate(-center.x, -center.y);
+
+        ctx.beginPath();
+        ctx.moveTo(this.points[0].x, this.points[0].y);
+        for (let i = 1; i < this.points.length; i++) {
+          ctx.lineTo(this.points[i].x, this.points[i].y);
+        }
+        ctx.closePath();
+        ctx.fillStyle = this.color;
+        ctx.fill();
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 2 / scale;
+        ctx.stroke();
+
+        ctx.fillStyle = '#000';
+        ctx.font = `${12 / scale}px Arial`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(this.name, center.x, center.y);
+
+        ctx.restore();
+      }
+
+      getCenter() {
+        let sumX = 0, sumY = 0;
+        for (const point of this.points) {
+          sumX += point.x;
+          sumY += point.y;
+        }
+        return { x: sumX / this.points.length, y: sumY / this.points.length };
+      }
+
+      containsPoint(x, y) {
+        // Transform point to account for rotation
+        const center = this.getCenter();
+        const rad = -this.rotation * Math.PI / 180;
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+
+        const tx = x - center.x;
+        const ty = y - center.y;
+
+        const rotatedX = tx * cos - ty * sin + center.x;
+        const rotatedY = tx * sin + ty * cos + center.y;
+
+        let inside = false;
+        for (let i = 0, j = this.points.length - 1; i < this.points.length; j = i++) {
+          const xi = this.points[i].x, yi = this.points[i].y;
+          const xj = this.points[j].x, yj = this.points[j].y;
+          const intersect = ((yi > rotatedY) !== (yj > rotatedY)) &&
+            (rotatedX < (xj - xi) * (rotatedY - yi) / (yj - yi) + xi);
+          if (intersect) inside = !inside;
+        }
+        return inside;
+      }
+
+      getBoundingBox() {
+        if (this.points.length === 0) return null;
+
+        let minX = this.points[0].x;
+        let minY = this.points[0].y;
+        let maxX = this.points[0].x;
+        let maxY = this.points[0].y;
+
+        for (let i = 1; i < this.points.length; i++) {
+          minX = Math.min(minX, this.points[i].x);
+          minY = Math.min(minY, this.points[i].y);
+          maxX = Math.max(maxX, this.points[i].x);
+          maxY = Math.max(maxY, this.points[i].y);
+        }
+
+        return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+      }
+
+      toJSON() {
+        return {
+          type: this.type,
+          points: this.points,
+          name: this.name,
+          opacity: this.opacity,
+          category: this.category,
+          color: this.color,
+          id: this.id,
+          rotation: this.rotation,
+          isLocked: this.isLocked
+        };
+      }
+
+      static fromJSON(json) {
+        const section = new Section(json.points, json.name);
+        section.opacity = json.opacity;
+        section.category = json.category;
+        section.color = json.color;
+        section.id = json.id;
+        section.rotation = json.rotation || 0;
+        section.isLocked = json.isLocked || false;
+        return section;
+      }
+    }
+
+    class Row {
+      constructor(path = [], seatCount = 10, spacing = 20, namePattern = 'A-{n}') {
+        this.type = 'row';
+        this.path = path;
+        this.seatCount = seatCount;
+        this.spacing = spacing;
+        this.namePattern = namePattern;
+        this.seats = [];
+        this.color = '#28a745';
+        this.id = Date.now() + Math.random().toString(36).substr(2, 9);
+        this.rotation = 0;
+        this.isLocked = false;
+        this.generateSeats();
+      }
+
+      generateSeats() {
+        this.seats = [];
+        if (this.path.length < 2) return;
+
+        let totalLength = 0;
+        const segmentLengths = [];
+        for (let i = 1; i < this.path.length; i++) {
+          const dx = this.path[i].x - this.path[i - 1].x;
+          const dy = this.path[i].y - this.path[i - 1].y;
+          const length = Math.sqrt(dx * dx + dy * dy);
+          segmentLengths.push(length);
+          totalLength += length;
+        }
+
+        const spacing = totalLength / (this.seatCount - 1 || 1);
+        let currentLength = 0;
+        let segmentIndex = 0;
+
+        for (let i = 0; i < this.seatCount; i++) {
+          const targetLength = i * spacing;
+
+          while (segmentIndex < segmentLengths.length && currentLength + segmentLengths[segmentIndex] < targetLength) {
+            currentLength += segmentLengths[segmentIndex];
+            segmentIndex++;
+          }
+
+          if (segmentIndex >= segmentLengths.length) break;
+
+          const segmentProgress = (targetLength - currentLength) / segmentLengths[segmentIndex];
+          const p1 = this.path[segmentIndex];
+          const p2 = this.path[segmentIndex + 1];
+
+          const x = p1.x + (p2.x - p1.x) * segmentProgress;
+          const y = p1.y + (p2.y - p1.y) * segmentProgress;
+          const angle = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+
+          this.seats.push({ x, y, angle, label: this.namePattern.replace('{n}', i + 1) });
+        }
+      }
+
+      draw(ctx, scale) {
+        if (this.path.length < 2) return;
+
+        ctx.save();
+
+        // Apply rotation
+        const center = this.getCenter();
+        ctx.translate(center.x, center.y);
+        ctx.rotate(this.rotation * Math.PI / 180);
+        ctx.translate(-center.x, -center.y);
+
+        ctx.beginPath();
+        ctx.moveTo(this.path[0].x, this.path[0].y);
+        for (let i = 1; i < this.path.length; i++) {
+          ctx.lineTo(this.path[i].x, this.path[i].y);
+        }
+        ctx.strokeStyle = this.color;
+        ctx.lineWidth = 2 / scale;
+        ctx.stroke();
+
+        ctx.fillStyle = 'red';
+        this.seats.forEach(seat => {
+          ctx.beginPath();
+          ctx.arc(seat.x, seat.y, 5 / scale, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#000';
+          ctx.font = `${10 / scale}px Arial`;
+          ctx.textAlign = 'center';
+          ctx.fillText(seat.label, seat.x, seat.y - 10 / scale);
+          ctx.fillStyle = 'red';
+        });
+
+        ctx.restore();
+      }
+
+      isPointOnPath(x, y, threshold = 10) {
+        // Transform point to account for rotation
+        const center = this.getCenter();
+        const rad = -this.rotation * Math.PI / 180;
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+
+        const tx = x - center.x;
+        const ty = y - center.y;
+
+        const rotatedX = tx * cos - ty * sin + center.x;
+        const rotatedY = tx * sin + ty * cos + center.y;
+
+        for (let i = 1; i < this.path.length; i++) {
+          const p1 = this.path[i - 1];
+          const p2 = this.path[i];
+          const distance = this.pointToLineDistance(rotatedX, rotatedY, p1.x, p1.y, p2.x, p2.y);
+          if (distance < threshold / scale) return true;
+        }
+        return false;
+      }
+
+      pointToLineDistance(x, y, x1, y1, x2, y2) {
+        const A = x - x1, B = y - y1, C = x2 - x1, D = y2 - y1;
+        const dot = A * C + B * D;
+        const len_sq = C * C + D * D;
+        let param = len_sq === 0 ? -1 : dot / len_sq;
+
+        let xx, yy;
+        if (param < 0) [xx, yy] = [x1, y1];
+        else if (param > 1) [xx, yy] = [x2, y2];
+        else[xx, yy] = [x1 + param * C, y1 + param * D];
+
+        const dx = x - xx, dy = y - yy;
+        return Math.sqrt(dx * dx + dy * dy);
+      }
+
+      getCenter() {
+        let sumX = 0, sumY = 0;
+        for (const point of this.path) {
+          sumX += point.x;
+          sumY += point.y;
+        }
+        return { x: sumX / this.path.length, y: sumY / this.path.length };
+      }
+
+      getBoundingBox() {
+        if (this.path.length === 0) return null;
+
+        let minX = this.path[0].x;
+        let minY = this.path[0].y;
+        let maxX = this.path[0].x;
+        let maxY = this.path[0].y;
+
+        for (let i = 1; i < this.path.length; i++) {
+          minX = Math.min(minX, this.path[i].x);
+          minY = Math.min(minY, this.path[i].y);
+          maxX = Math.max(maxX, this.path[i].x);
+          maxY = Math.max(maxY, this.path[i].y);
+        }
+
+        // Include seats in bounding box
+        for (const seat of this.seats) {
+          minX = Math.min(minX, seat.x - 5);
+          minY = Math.min(minY, seat.y - 5);
+          maxX = Math.max(maxX, seat.x + 5);
+          maxY = Math.max(maxY, seat.y + 5);
+        }
+
+        return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+      }
+
+      toJSON() {
+        return {
+          type: this.type,
+          path: this.path,
+          seatCount: this.seatCount,
+          spacing: this.spacing,
+          namePattern: this.namePattern,
+          color: this.color,
+          id: this.id,
+          rotation: this.rotation || 0,
+          isLocked: this.isLocked || false
+        };
+      }
+
+      static fromJSON(json) {
+        const row = new Row(json.path, json.seatCount, json.spacing, json.namePattern);
+        row.color = json.color;
+        row.id = json.id;
+        row.rotation = json.rotation || 0;
+        row.isLocked = json.isLocked || false;
+        return row;
+      }
+    }
+
+    class TextObject {
+      constructor(x, y, text = 'Text') {
+        this.type = 'text';
+        this.x = x;
+        this.y = y;
+        this.text = text;
+        this.fontSize = 16;
+        this.color = '#000000';
+        this.id = Date.now() + Math.random().toString(36).substr(2, 9);
+        this.rotation = 0;
+        this.isLocked = false;
+      }
+
+      draw(ctx, scale) {
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.rotate(this.rotation * Math.PI / 180);
+        ctx.font = `${this.fontSize / scale}px Arial`;
+        ctx.fillStyle = this.color;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText(this.text, 0, 0);
+        ctx.restore();
+      }
+
+      containsPoint(x, y) {
+        // Transform point to account for rotation
+        const rad = -this.rotation * Math.PI / 180;
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+
+        const tx = x - this.x;
+        const ty = y - this.y;
+
+        const rotatedX = tx * cos - ty * sin + this.x;
+        const rotatedY = tx * sin + ty * cos + this.y;
+
+        // Create a temporary measurement to check text dimensions
+        ctx.save();
+        ctx.font = `${this.fontSize}px Arial`;
+        const textMetrics = ctx.measureText(this.text);
+        ctx.restore();
+
+        const textWidth = textMetrics.width;
+        const textHeight = this.fontSize;
+
+        return rotatedX >= this.x && rotatedX <= this.x + textWidth &&
+          rotatedY >= this.y && rotatedY <= this.y + textHeight;
+      }
+
+      getCenter() {
+        ctx.save();
+        ctx.font = `${this.fontSize}px Arial`;
+        const textMetrics = ctx.measureText(this.text);
+        ctx.restore();
+
+        return {
+          x: this.x + textMetrics.width / 2,
+          y: this.y + this.fontSize / 2
+        };
+      }
+
+      getBoundingBox() {
+        ctx.save();
+        ctx.font = `${this.fontSize}px Arial`;
+        const textMetrics = ctx.measureText(this.text);
+        ctx.restore();
+
+        return {
+          x: this.x,
+          y: this.y,
+          width: textMetrics.width,
+          height: this.fontSize
+        };
+      }
+
+      toJSON() {
+        return {
+          type: this.type,
+          x: this.x,
+          y: this.y,
+          text: this.text,
+          fontSize: this.fontSize,
+          color: this.color,
+          id: this.id,
+          rotation: this.rotation || 0,
+          isLocked: this.isLocked || false
+        };
+      }
+
+      static fromJSON(json) {
+        const text = new TextObject(json.x, json.y, json.text);
+        text.fontSize = json.fontSize;
+        text.color = json.color;
+        text.id = json.id;
+        text.rotation = json.rotation || 0;
+        text.isLocked = json.isLocked || false;
+        return text;
+      }
+    }
+
+    // ---------------------------
+    // CANVAS INTERACTION
+    // ---------------------------
+
+    function getCanvasMousePos(e) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: (e.clientX - rect.left - offsetX) / scale,
+        y: (e.clientY - rect.top - offsetY) / scale
+      };
+    }
+
+    function getTransformHandles(bbox) {
+      const handles = {
+        corners: [
+          { x: bbox.x, y: bbox.y, type: 'nw' },
+          { x: bbox.x + bbox.width, y: bbox.y, type: 'ne' },
+          { x: bbox.x, y: bbox.y + bbox.height, type: 'sw' },
+          { x: bbox.x + bbox.width, y: bbox.y + bbox.height, type: 'se' }
+        ],
+        rotate: { x: bbox.x + bbox.width / 2, y: bbox.y - 30 / scale, type: 'rotate' }
+      };
+
+      return handles;
+    }
+
+    function isPointInHandle(x, y, handle, threshold = 5) {
+      const dist = Math.sqrt(Math.pow(x - handle.x, 2) + Math.pow(y - handle.y, 2));
+      return dist < threshold / scale;
+    }
+
+    function getObjectsInSelectionRect(rect) {
+      const selected = [];
+      const { x, y, width, height } = rect;
+
+      // Check sections
+      for (const section of STATE.sections) {
+        const center = section.getCenter();
+        if (center.x >= x && center.x <= x + width && center.y >= y && center.y <= y + height) {
+          selected.push(section);
+        }
+      }
+
+      // Check rows
+      for (const row of STATE.rows) {
+        const center = row.getCenter();
+        if (center.x >= x && center.x <= x + width && center.y >= y && center.y <= y + height) {
+          selected.push(row);
+        }
+      }
+
+      // Check texts
+      for (const text of STATE.texts) {
+        const center = text.getCenter();
+        if (center.x >= x && center.x <= x + width && center.y >= y && center.y <= y + height) {
+          selected.push(text);
+        }
+      }
+
+      return selected;
+    }
+
+    function cancelDrawing() {
+      if (isDrawing) {
+        // Only hide the reference line, don't discard the object
+        showReferenceLine = false;
+        redraw();
+      }
+    }
+
+    function completeDrawing() {
+      if (tempObject && isDrawing) {
+        if (currentTool === 'section') {
+          STATE.sections.push(tempObject);
+          selectedObjects = [tempObject];
+        } else if (currentTool === 'row') {
+          STATE.rows.push(tempObject);
+          selectedObjects = [tempObject];
+        }
+
+        tempObject = null;
+        isDrawing = false;
+        showReferenceLine = false;
+        updatePropertiesPanel();
+        saveState();
+        redraw();
+      }
+    }
+
+    canvas.addEventListener('mousedown', (e) => {
+      const pos = getCanvasMousePos(e);
+      lastMouseX = pos.x;
+      lastMouseY = pos.y;
+
+      if (currentTool === 'hand' || isSpacePressed) {
+        isDragging = true;
+        dragStartX = e.clientX;
+        dragStartY = e.clientY;
+        canvas.style.cursor = 'grabbing';
+        return;
+      }
+
+      if (currentTool === 'select') {
+        // Check if we're clicking on a transform handle first
+        if (selectedObjects.length === 1 && !selectedObjects[0].isLocked) {
+          const bbox = selectedObjects[0].getBoundingBox();
+          if (bbox) {
+            const handles = getTransformHandles(bbox);
+
+            // Check corner handles for resize
+            for (const handle of handles.corners) {
+              if (isPointInHandle(pos.x, pos.y, handle)) {
+                isTransforming = true;
+                transformType = 'resize';
+                dragStartX = pos.x;
+                dragStartY = pos.y;
+                initialObjectStates = JSON.parse(JSON.stringify(selectedObjects));
+                return;
+              }
+            }
+
+            // Check rotate handle
+            if (isPointInHandle(pos.x, pos.y, handles.rotate)) {
+              isTransforming = true;
+              transformType = 'rotate';
+              dragStartX = pos.x;
+              dragStartY = pos.y;
+              initialObjectStates = JSON.parse(JSON.stringify(selectedObjects));
+              return;
+            }
+          }
+        }
+
+        // Start selection rectangle
+        isSelecting = true;
+        selectionStartX = pos.x;
+        selectionStartY = pos.y;
+
+        // If not holding shift, clear previous selection
+        if (!isShiftPressed) {
+          selectedObjects = [];
+        }
+
+        // Check for object selection if not starting a marquee selection
+        const obj = getObjectAt(pos.x, pos.y);
+        if (obj && !isShiftPressed) {
+          selectedObjects = [obj];
+        } else if (obj && isShiftPressed) {
+          // Toggle selection with shift
+          const index = selectedObjects.findIndex(o => o.id === obj.id);
+          if (index >= 0) {
+            selectedObjects.splice(index, 1);
+          } else {
+            selectedObjects.push(obj);
+          }
+        }
+
+        updatePropertiesPanel();
+        redraw();
+        return;
+      }
+
+      if (currentTool === 'section') {
+        isDrawing = true;
+        showReferenceLine = true;
+
+        if (!tempObject) {
+          tempObject = new Section([{ x: pos.x, y: pos.y }]);
+        } else {
+          tempObject.points.push({ x: pos.x, y: pos.y });
+        }
+        redraw();
+        return;
+      }
+
+      if (currentTool === 'row') {
+        isDrawing = true;
+        showReferenceLine = true;
+
+        if (!tempObject) {
+          tempObject = new Row([{ x: pos.x, y: pos.y }]);
+        } else {
+          tempObject.path.push({ x: pos.x, y: pos.y });
+          tempObject.generateSeats();
+        }
+        redraw();
+        return;
+      }
+
+      if (currentTool === 'text') {
+        const newText = new TextObject(pos.x, pos.y, 'New Text');
+        STATE.texts.push(newText);
+        selectedObjects = [newText];
+        updatePropertiesPanel();
+        saveState();
+        redraw();
+      }
+    });
+
+    canvas.addEventListener('mousemove', (e) => {
+      const pos = getCanvasMousePos(e);
+      document.getElementById('coords').textContent = `X: ${Math.round(pos.x)}, Y: ${Math.round(pos.y)}`;
+
+      if (isDragging) {
+        offsetX += (e.clientX - dragStartX);
+        offsetY += (e.clientY - dragStartY);
+        dragStartX = e.clientX;
+        dragStartY = e.clientY;
+        redraw();
+        return;
+      }
+
+      if (isSelecting) {
+        // Update selection rectangle
+        const rectX = Math.min(selectionStartX, pos.x);
+        const rectY = Math.min(selectionStartY, pos.y);
+        const rectWidth = Math.abs(pos.x - selectionStartX);
+        const rectHeight = Math.abs(pos.y - selectionStartY);
+
+        // Position and size the selection rectangle
+        selectionRect.style.display = 'block';
+        selectionRect.style.left = (rectX * scale + offsetX) + 'px';
+        selectionRect.style.top = (rectY * scale + offsetY) + 'px';
+        selectionRect.style.width = (rectWidth * scale) + 'px';
+        selectionRect.style.height = (rectHeight * scale) + 'px';
+
+        return;
+      }
+
+      if (isTransforming && selectedObjects.length > 0) {
+        if (transformType === 'resize') {
+          const bbox = initialObjectStates[0].getBoundingBox();
+          if (bbox) {
+            const scaleX = (pos.x - bbox.x) / bbox.width;
+            const scaleY = (pos.y - bbox.y) / bbox.height;
+
+            for (let i = 0; i < selectedObjects.length; i++) {
+              const obj = selectedObjects[i];
+              if (obj.isLocked) continue;
+
+              const initialObj = initialObjectStates[i];
+
+              if (obj.type === 'section') {
+                for (let j = 0; j < obj.points.length; j++) {
+                  obj.points[j].x = bbox.x + (initialObj.points[j].x - bbox.x) * scaleX;
+                  obj.points[j].y = bbox.x + (initialObj.points[j].y - bbox.y) * scaleY;
+                }
+              } else if (obj.type === 'row') {
+                for (let j = 0; j < obj.path.length; j++) {
+                  obj.path[j].x = bbox.x + (initialObj.path[j].x - bbox.x) * scaleX;
+                  obj.path[j].y = bbox.y + (initialObj.path[j].y - bbox.y) * scaleY;
+                }
+                obj.generateSeats();
+              } else if (obj.type === 'text') {
+                obj.x = bbox.x;
+                obj.y = bbox.y;
+                obj.fontSize = initialObj.fontSize * Math.max(scaleX, scaleY);
+              }
+            }
+          }
+        } else if (transformType === 'rotate') {
+          const center = selectedObjects[0].getCenter();
+          const startAngle = Math.atan2(dragStartY - center.y, dragStartX - center.x);
+          const currentAngle = Math.atan2(pos.y - center.y, pos.x - center.x);
+          const angleDelta = (currentAngle - startAngle) * 180 / Math.PI;
+
+          for (const obj of selectedObjects) {
+            if (obj.isLocked) continue;
+            obj.rotation += angleDelta;
+          }
+
+          dragStartX = pos.x;
+          dragStartY = pos.y;
+        }
+
+        redraw();
+        return;
+      }
+
+      if (isDrawing && (currentTool === 'section' || currentTool === 'row') && showReferenceLine) {
+        // Update the visual guide line
+        redraw();
+        ctx.save();
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+
+        if (currentTool === 'section') {
+          const lastPoint = tempObject.points[tempObject.points.length - 1];
+          ctx.moveTo(lastPoint.x, lastPoint.y);
+        } else {
+          const lastPoint = tempObject.path[tempObject.path.length - 1];
+          ctx.moveTo(lastPoint.x, lastPoint.y);
+        }
+
+        ctx.lineTo(pos.x, pos.y);
+        ctx.strokeStyle = 'blue';
+        ctx.lineWidth = 2 / scale;
+        ctx.stroke();
+        ctx.restore();
+
+        lastMouseX = pos.x;
+        lastMouseY = pos.y;
+      }
+
+      // Update cursor when over transform handles
+      if (currentTool === 'select' && selectedObjects.length === 1 && !selectedObjects[0].isLocked) {
+        const bbox = selectedObjects[0].getBoundingBox();
+        if (bbox) {
+          const handles = getTransformHandles(bbox);
+          let cursorSet = false;
+
+          for (const handle of handles.corners) {
+            if (isPointInHandle(pos.x, pos.y, handle)) {
+              canvas.style.cursor = 'nwse-resize';
+              cursorSet = true;
+              break;
+            }
+          }
+
+          if (!cursorSet && isPointInHandle(pos.x, pos.y, handles.rotate)) {
+            canvas.style.cursor = 'grab';
+            cursorSet = true;
+          }
+
+          if (!cursorSet) {
+            canvas.style.cursor = 'default';
+          }
+        } else {
+          canvas.style.cursor = 'default';
+        }
+      } else if (currentTool === 'select') {
+        canvas.style.cursor = 'default';
+      }
+    });
+
+    canvas.addEventListener('mouseup', (e) => {
+      if (isSelecting) {
+        const pos = getCanvasMousePos(e);
+        const rectX = Math.min(selectionStartX, pos.x);
+        const rectY = Math.min(selectionStartY, pos.y);
+        const rectWidth = Math.abs(pos.x - selectionStartX);
+        const rectHeight = Math.abs(pos.y - selectionStartY);
+
+        if (rectWidth > 5 && rectHeight > 5) {
+          // Select objects within the rectangle
+          const newSelections = getObjectsInSelectionRect({
+            x: rectX,
+            y: rectY,
+            width: rectWidth,
+            height: rectHeight
+          });
+
+          if (isShiftPressed) {
+            // Add to existing selection
+            for (const obj of newSelections) {
+              if (!selectedObjects.some(o => o.id === obj.id)) {
+                selectedObjects.push(obj);
+              }
+            }
+          } else {
+            // Replace selection
+            selectedObjects = newSelections;
+          }
+        }
+
+        isSelecting = false;
+        selectionRect.style.display = 'none';
+        updatePropertiesPanel();
+        redraw();
+      }
+
+      isDragging = false;
+      if (isTransforming) {
+        isTransforming = false;
+        saveState();
+      }
+      canvas.style.cursor = isSpacePressed ? 'grab' : (currentTool === 'hand' ? 'grab' : currentTool === 'select' ? 'default' : 'crosshair');
+    });
+
+    canvas.addEventListener('dblclick', () => {
+      if (!tempObject) return;
+
+      if (currentTool === 'section') {
+        completeDrawing();
+      } else if (currentTool === 'row') {
+        completeDrawing();
+      }
+    });
+
+    canvas.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (tempObject) {
+        if ((currentTool === 'section' && tempObject.points.length > 1) || (currentTool === 'row' && tempObject.path.length > 1)) {
+          tempObject.points?.pop();
+          tempObject.path?.pop();
+          tempObject.generateSeats?.();
+          redraw();
+        } else {
+          tempObject = null;
+          isDrawing = false;
+          showReferenceLine = false;
+          redraw();
+        }
+      } else {
+        selectedObjects = [];
+        updatePropertiesPanel();
+        redraw();
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') {
+        isSpacePressed = true;
+        canvas.style.cursor = 'grab';
+      }
+
+      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+        isShiftPressed = true;
+      }
+
+      // Escape key to cancel drawing reference line only
+      if (e.code === 'Escape') {
+        cancelDrawing();
+      }
+
+      // Enter key to complete drawing
+      if (e.code === 'Enter' && isDrawing) {
+        completeDrawing();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'Space') {
+        isSpacePressed = false;
+        canvas.style.cursor = currentTool === 'hand' ? 'grab' : currentTool === 'select' ? 'default' : 'crosshair';
+      }
+
+      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+        isShiftPressed = false;
+      }
+
+      // Delete key to remove selected objects
+      if (e.code === 'Delete' && selectedObjects.length > 0) {
+        deleteSelectedObjects();
+      }
+    });
+
+    // ---------------------------
+    // UTILS
+    // ---------------------------
+
+    function getObjectAt(x, y) {
+      for (let i = STATE.texts.length - 1; i >= 0; i--) if (STATE.texts[i].containsPoint(x, y)) return STATE.texts[i];
+      for (let i = STATE.sections.length - 1; i >= 0; i--) if (STATE.sections[i].containsPoint(x, y)) return STATE.sections[i];
+      for (let i = STATE.rows.length - 1; i >= 0; i--) if (STATE.rows[i].isPointOnPath(x, y)) return STATE.rows[i];
+      return null;
+    }
+
+    function getSelectionBoundingBox() {
+      if (selectedObjects.length === 0) return null;
+
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+
+      for (const obj of selectedObjects) {
+        const bbox = obj.getBoundingBox();
+        if (bbox) {
+          minX = Math.min(minX, bbox.x);
+          minY = Math.min(minY, bbox.y);
+          maxX = Math.max(maxX, bbox.x + bbox.width);
+          maxY = Math.max(maxY, bbox.y + bbox.height);
+        }
+      }
+
+      if (!isFinite(minX)) return null;
+
+      return {
+        x: minX,
+        y: minY,
+        width: maxX - minX,
+        height: maxY - minY
+      };
+    }
+
+    function drawTransformHandles(bbox) {
+      const handles = getTransformHandles(bbox);
+
+      // Draw bounding box
+      ctx.setLineDash([5, 5]);
+      ctx.strokeStyle = '#007bff';
+      ctx.lineWidth = 2 / scale;
+      ctx.strokeRect(bbox.x, bbox.y, bbox.width, bbox.height);
+      ctx.setLineDash([]);
+
+      // Draw corner handles
+      ctx.fillStyle = 'white';
+      ctx.strokeStyle = '#007bff';
+      ctx.lineWidth = 2 / scale;
+      for (const handle of handles.corners) {
+        ctx.beginPath();
+        ctx.arc(handle.x, handle.y, 5 / scale, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Draw rotate handle
+      ctx.fillStyle = 'white';
+      ctx.strokeStyle = '#28a745';
+      ctx.beginPath();
+      ctx.arc(handles.rotate.x, handles.rotate.y, 6 / scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Draw line from center to rotate handle
+      ctx.beginPath();
+      ctx.moveTo(bbox.x + bbox.width / 2, bbox.y);
+      ctx.lineTo(handles.rotate.x, handles.rotate.y);
+      ctx.strokeStyle = '#28a745';
+      ctx.lineWidth = 1 / scale;
+      ctx.stroke();
+    }
+
+    function redraw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.save();
+      ctx.translate(offsetX, offsetY);
+      ctx.scale(scale, scale);
+
+      // Draw infinite grid
+      if (document.getElementById('gridToggle').checked) {
+        const size = parseInt(document.getElementById('gridSize').value);
+        ctx.setLineDash([2, 2]);
+        ctx.strokeStyle = '#ddd';
+        ctx.lineWidth = 1 / scale;
+
+        // Calculate visible area
+        const visibleLeft = -offsetX / scale;
+        const visibleTop = -offsetY / scale;
+        const visibleRight = visibleLeft + canvas.width / scale;
+        const visibleBottom = visibleTop + canvas.height / scale;
+
+        // Draw grid lines that are visible in the viewport
+        const startX = Math.floor(visibleLeft / size) * size;
+        const endX = Math.ceil(visibleRight / size) * size;
+
+        for (let x = startX; x <= endX; x += size) {
+          ctx.beginPath();
+          ctx.moveTo(x, visibleTop);
+          ctx.lineTo(x, visibleBottom);
+          ctx.stroke();
+        }
+
+        const startY = Math.floor(visibleTop / size) * size;
+        const endY = Math.ceil(visibleBottom / size) * size;
+
+        for (let y = startY; y <= endY; y += size) {
+          ctx.beginPath();
+          ctx.moveTo(visibleLeft, y);
+          ctx.lineTo(visibleRight, y);
+          ctx.stroke();
+        }
+
+        ctx.setLineDash([]);
+      }
+
+      // Draw bg
+      if (bgImage) {
+        ctx.globalAlpha = 0.7;
+        ctx.drawImage(bgImage, 0, 0, bgImage.width, bgImage.height);
+        ctx.globalAlpha = 1.0;
+      }
+
+      // Draw objects
+      STATE.sections.forEach(s => s.draw(ctx, scale));
+      STATE.rows.forEach(r => r.draw(ctx, scale));
+      STATE.texts.forEach(t => t.draw(ctx, scale));
+
+      // Draw temp object (always show completed objects, even when switching tools)
+      if (tempObject) {
+        ctx.globalAlpha = 0.7;
+        tempObject.draw(ctx, scale);
+        ctx.globalAlpha = 1.0;
+      }
+
+      // Highlight selected and draw transform handles
+      if (selectedObjects.length > 0) {
+        for (const obj of selectedObjects) {
+          ctx.strokeStyle = 'red';
+          ctx.lineWidth = 2 / scale;
+          ctx.setLineDash([5, 5]);
+
+          if (obj.type === 'section') {
+            ctx.beginPath();
+            ctx.moveTo(obj.points[0].x, obj.points[0].y);
+            for (let i = 1; i < obj.points.length; i++) {
+              ctx.lineTo(obj.points[i].x, obj.points[i].y);
+            }
+            ctx.closePath();
+            ctx.stroke();
+          } else if (obj.type === 'row') {
+            ctx.beginPath();
+            ctx.moveTo(obj.path[0].x, obj.path[0].y);
+            for (let i = 1; i < obj.path.length; i++) {
+              ctx.lineTo(obj.path[i].x, obj.path[i].y);
+            }
+            ctx.stroke();
+          } else if (obj.type === 'text') {
+            const bbox = obj.getBoundingBox();
+            ctx.strokeRect(bbox.x - 2, bbox.y - 2, bbox.width + 4, bbox.height + 4);
+          }
+
+          ctx.setLineDash([]);
+        }
+
+        // Draw transform handles for single selection
+        if (selectedObjects.length === 1 && !selectedObjects[0].isLocked) {
+          const bbox = getSelectionBoundingBox();
+          if (bbox) {
+            drawTransformHandles(bbox);
+          }
+        }
+      }
+
+      ctx.restore();
+    }
+
+    // ---------------------------
+    // HISTORY
+    // ---------------------------
+
+    function saveState() {
+      const state = {
+        sections: STATE.sections.map(s => s.toJSON()),
+        rows: STATE.rows.map(r => r.toJSON()),
+        texts: STATE.texts.map(t => t.toJSON())
+      };
+      history = history.slice(0, historyIndex + 1);
+      history.push(JSON.parse(JSON.stringify(state)));
+      historyIndex = history.length - 1;
+      document.getElementById('undoBtn').disabled = historyIndex <= 0;
+      document.getElementById('redoBtn').disabled = historyIndex >= history.length - 1;
+    }
+
+    document.getElementById('undoBtn').addEventListener('click', () => {
+      if (historyIndex > 0) {
+        historyIndex--;
+        restoreState();
+      }
+    });
+
+    document.getElementById('redoBtn').addEventListener('click', () => {
+      if (historyIndex < history.length - 1) {
+        historyIndex++;
+        restoreState();
+      }
+    });
+
+    function restoreState() {
+      const state = history[historyIndex];
+      if (state) {
+        STATE.sections = state.sections.map(s => Section.fromJSON(s));
+        STATE.rows = state.rows.map(r => Row.fromJSON(r));
+        STATE.texts = state.texts.map(t => TextObject.fromJSON(t));
+        redraw();
+        updatePropertiesPanel();
+      }
+    }
+
+    saveState(); // Initial save
+
+    // ---------------------------
+    // ZOOM
+    // ---------------------------
+
+    function zoomToPoint(clientX, clientY, newScale) {
+      const rect = canvas.getBoundingClientRect();
+      const x = (clientX - rect.left - offsetX) / scale;
+      const y = (clientY - rect.top - offsetY) / scale;
+
+      scale = Math.max(0.1, Math.min(newScale, 5));
+      offsetX = clientX - rect.left - x * scale;
+      offsetY = clientY - rect.top - y * scale;
+
+      document.getElementById('zoomDisplay').textContent = `Zoom: ${Math.round(scale * 100)}%`;
+      redraw();
+    }
+
+    document.getElementById('zoomIn').addEventListener('click', () => zoomToPoint(canvas.width / 2, canvas.height / 2, scale * 1.2));
+    document.getElementById('zoomOut').addEventListener('click', () => zoomToPoint(canvas.width / 2, canvas.height / 2, scale * 0.8));
+
+    document.getElementById('zoomFit').addEventListener('click', () => {
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+
+      [...STATE.sections.flatMap(s => s.points),
+      ...STATE.rows.flatMap(r => r.path),
+      ...STATE.texts.map(t => ({ x: t.x, y: t.y }))
+      ].forEach(p => {
+        minX = Math.min(minX, p.x);
+        minY = Math.min(minY, p.y);
+        maxX = Math.max(maxX, p.x);
+        maxY = Math.max(maxY, p.y);
+      });
+
+      if (isFinite(minX)) {
+        const padding = 50;
+        const w = maxX - minX + 2 * padding;
+        const h = maxY - minY + 2 * padding;
+        scale = Math.min(canvas.width / w, canvas.height / h, 1);
+        offsetX = (canvas.width - w * scale) / 2 - (minX - padding) * scale;
+        offsetY = (canvas.height - h * scale) / 2 - (minY - padding) * scale;
+        document.getElementById('zoomDisplay').textContent = `Zoom: ${Math.round(scale * 100)}%`;
+        redraw();
+      }
+    });
+
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 1.1 : 0.9;
+      zoomToPoint(e.clientX, e.clientY, scale * delta);
+    });
+
+    // ---------------------------
+    // PROPERTIES
+    // ---------------------------
+
+    function updatePropertiesPanel() {
+      const panel = document.getElementById('selectionProps');
+      const rowProps = document.getElementById('rowProps');
+
+      if (selectedObjects.length > 0) {
+        panel.classList.add('visible');
+
+        // For multiple selection, show common properties or indicate mixed values
+        if (selectedObjects.length === 1) {
+          const obj = selectedObjects[0];
+          document.getElementById('objName').value = obj.name || obj.text || '';
+          document.getElementById('objOpacity').value = (obj.opacity || 1) * 100;
+
+          if (obj.category) {
+            document.getElementById('objCategory').value = obj.category;
+          }
+
+          // Show row-specific properties if a row is selected
+          if (obj.type === 'row') {
+            rowProps.style.display = 'block';
+            document.getElementById('rowSeatCount').value = obj.seatCount;
+            document.getElementById('rowSpacing').value = obj.spacing;
+            document.getElementById('rowNamePattern').value = obj.namePattern;
+          } else {
+            rowProps.style.display = 'none';
+          }
+        } else {
+          // For multiple selection
+          document.getElementById('objName').value = '';
+          document.getElementById('objOpacity').value = 100;
+          rowProps.style.display = 'none';
+        }
+      } else {
+        panel.classList.remove('visible');
+        rowProps.style.display = 'none';
+      }
+    }
+
+    document.getElementById('objName').addEventListener('input', (e) => {
+      if (selectedObjects.length === 1) {
+        const obj = selectedObjects[0];
+        if (obj.type === 'text') obj.text = e.target.value;
+        else obj.name = e.target.value;
+        redraw();
+        saveState();
+      }
+    });
+
+    document.getElementById('objOpacity').addEventListener('input', (e) => {
+      for (const obj of selectedObjects) {
+        if (obj.opacity !== undefined) {
+          obj.opacity = e.target.value / 100;
+        }
+      }
+      redraw();
+      saveState();
+    });
+
+    document.getElementById('objCategory').addEventListener('change', (e) => {
+      for (const obj of selectedObjects) {
+        if (obj.category !== undefined) {
+          obj.category = e.target.value;
+          if (obj.category === 'vip') obj.color = '#ffc107';
+          else if (obj.category === 'premium') obj.color = '#dc3545';
+          else obj.color = '#007bff';
+        }
+      }
+      redraw();
+      saveState();
+    });
+
+    // Row-specific properties
+    document.getElementById('rowSeatCount').addEventListener('input', (e) => {
+      for (const obj of selectedObjects) {
+        if (obj.type === 'row') {
+          obj.seatCount = parseInt(e.target.value);
+          obj.generateSeats();
+        }
+      }
+      redraw();
+      saveState();
+    });
+
+    document.getElementById('rowSpacing').addEventListener('input', (e) => {
+      for (const obj of selectedObjects) {
+        if (obj.type === 'row') {
+          obj.spacing = parseInt(e.target.value);
+          obj.generateSeats();
+        }
+      }
+      redraw();
+      saveState();
+    });
+
+    document.getElementById('rowNamePattern').addEventListener('input', (e) => {
+      for (const obj of selectedObjects) {
+        if (obj.type === 'row') {
+          obj.namePattern = e.target.value;
+          obj.generateSeats();
+        }
+      }
+      redraw();
+      saveState();
+    });
+
+    function deleteSelectedObjects() {
+      if (selectedObjects.length > 0) {
+        for (const obj of selectedObjects) {
+          const { type, id } = obj;
+          if (type === 'section') STATE.sections = STATE.sections.filter(s => s.id !== id);
+          else if (type === 'row') STATE.rows = STATE.rows.filter(r => r.id !== id);
+          else if (type === 'text') STATE.texts = STATE.texts.filter(t => t.id !== id);
+        }
+        selectedObjects = [];
+        updatePropertiesPanel();
+        saveState();
+        redraw();
+      }
+    }
+
+    document.getElementById('deleteBtn').addEventListener('click', deleteSelectedObjects);
+
+    // ---------------------------
+    // BACKGROUND
+    // ---------------------------
+
+    document.getElementById('bgUpload').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      if (file.size > 15 * 1024 * 1024) return alert("Max file size is 15MB.");
+
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        bgImage = new Image();
+        bgImage.onload = () => redraw();
+        bgImage.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    // ---------------------------
+    // GRID
+    // ---------------------------
+
+    document.getElementById('gridToggle').addEventListener('change', redraw);
+    document.getElementById('gridSize').addEventListener('input', redraw);
+
+    // ---------------------------
+    // PREVIEW & SAVE
+    // ---------------------------
+
+    document.getElementById('previewBtn').addEventListener('click', () => {
+      alert("Preview mode would show the final layout without editing tools.");
+      // In a real implementation, this would switch to a view-only mode
+    });
+
+    document.getElementById('saveBtn').addEventListener('click', () => {
+      const data = JSON.stringify({
+        sections: STATE.sections.map(s => s.toJSON()),
+        rows: STATE.rows.map(r => r.toJSON()),
+        texts: STATE.texts.map(t => t.toJSON())
+      });
+
+      const blob = new Blob([data], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'seating-chart.json';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      alert("Design saved successfully!");
+    });
+
+    // Initial redraw
+    redraw();
+  </script>
+</body>
+
+</html>
